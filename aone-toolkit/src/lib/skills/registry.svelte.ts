@@ -68,6 +68,13 @@ class SkillRegistry implements ISkillRegistry {
         return this.skillsList.find(s => s.id === id);
     }
 
+    equippedInstructions(skillIds: string[]): string {
+        return skillIds.flatMap(id => {
+            const skill = this.getById(id);
+            return skill?.instructions ? [`### ${skill.name}\n${skill.instructions}`] : [];
+        }).join('\n\n');
+    }
+
     register(skill: SkillDefinition): void {
         // 如果已经存在同名 ID 的非内置技能，报错
         const existing = this.getById(skill.id);
@@ -130,6 +137,7 @@ class SkillRegistry implements ISkillRegistry {
         const newId = `${skill.id}_copy_${Date.now().toString(36)}`;
         const newSkill: SkillDefinition = {
             ...JSON.parse(JSON.stringify(skill)),
+            githubSource: undefined,
             id: newId,
             name: `${skill.name} (副本)`,
             isBuiltIn: false,
@@ -292,9 +300,8 @@ class SkillExecutor {
             prompt += `\n`;
         }
         
-        prompt += `**输出格式**:
-${skill.outputTemplate}
-`;
+        if (skill.instructions) prompt += `**技能指令**:\n${skill.instructions}\n\n`;
+        if (skill.outputTemplate) prompt += `**输出格式**:\n${skill.outputTemplate}\n`;
         
         // 添加历史上下文
         if (context.conversationHistory) {

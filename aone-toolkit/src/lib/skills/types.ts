@@ -1,3 +1,5 @@
+import type { GitHubAssetSource } from '$lib/services/githubAssets';
+
 /**
  * Skill 模块 - 类型定义
  * 认知工具（Skills）的核心类型系统
@@ -64,6 +66,8 @@ export interface SkillDefinition {
     
     // 输出格式模板
     outputTemplate: string;
+    instructions?: string;
+    githubSource?: GitHubAssetSource;
     
     // 异常处理
     exceptions: SkillException[];

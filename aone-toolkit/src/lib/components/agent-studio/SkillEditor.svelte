@@ -48,6 +48,7 @@
         },
         steps: skill.steps ? JSON.parse(JSON.stringify(skill.steps)) : [] as SkillStep[],
         outputTemplate: skill.outputTemplate || '',
+        instructions: skill.instructions,
         exceptions: skill.exceptions ? JSON.parse(JSON.stringify(skill.exceptions)) : [] as SkillException[],
         visual: {
             color: skill.visual?.color || '#3B82F6',
@@ -398,6 +399,17 @@
                         </div>
                     </div>
 
+                    {#if editedSkill.instructions !== undefined}
+                        <div>
+                            <label for="skill-editor-instructions" class="mb-1.5 block text-sm font-medium text-slate-700 dark:text-slate-300">技能正文（SKILL.md）</label>
+                            <textarea
+                                id="skill-editor-instructions"
+                                bind:value={editedSkill.instructions}
+                                rows="10"
+                                class="w-full rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-2.5 font-mono text-xs outline-none focus:ring-2 focus:ring-teal-500 dark:border-slate-700 dark:bg-slate-800/60"
+                            ></textarea>
+                        </div>
+                    {/if}
                     <div>
                         <div class="flex items-center justify-between mb-1.5">
                             <label for="skill-editor-output-template" class="block text-sm font-medium text-slate-700 dark:text-slate-300">输出模板 (Output Template)</label>

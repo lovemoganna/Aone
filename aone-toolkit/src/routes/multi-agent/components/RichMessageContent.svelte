@@ -1,5 +1,6 @@
 <script module lang="ts">
     import { marked } from "marked";
+    import DOMPurify from "dompurify";
     import hljs from "highlight.js/lib/core";
     import json from "highlight.js/lib/languages/json";
     import javascript from "highlight.js/lib/languages/javascript";
@@ -135,7 +136,9 @@
     }
 
     let processedContent = $derived(formatRawJsonBlocks(content || ""));
-    let htmlContent = $derived(marked.parse(processedContent));
+    let htmlContent = $derived(DOMPurify.isSupported
+        ? DOMPurify.sanitize(marked.parse(processedContent, { async: false }))
+        : "");
 
     function handleClick(e: MouseEvent) {
         const target = (e.target as HTMLElement)?.closest(".copy-trigger") as HTMLElement;

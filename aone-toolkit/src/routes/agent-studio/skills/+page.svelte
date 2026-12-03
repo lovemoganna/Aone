@@ -3,12 +3,15 @@
     import { fade, slide } from "svelte/transition";
     import { skillRegistry, type SkillDefinition, type SkillType } from "$lib/skills";
     import SkillEditor from "$lib/components/agent-studio/SkillEditor.svelte";
+    import GitHubAssetImport from "$lib/components/GitHubAssetImport.svelte";
+    import { githubFileUrl, githubFolderUrl, sameGitHubFile, type GitHubAsset, type GitHubAssetSource } from "$lib/services/githubAssets";
     import {
         AlertCircle,
         ArrowRight,
         Copy,
         Download,
         Edit3,
+        Github,
         Plus,
         RefreshCw,
         Search,
@@ -24,6 +27,7 @@
     let activeType = $state<"" | SkillType>("");
     let scopeFilter = $state<ScopeFilter>("all");
     let isEditorOpen = $state(false);
+    let githubImport = $state<{ source?: GitHubAssetSource }>();
     let editingSkill = $state<Partial<SkillDefinition> | null>(null);
     let notice = $state("");
     let error = $state("");
@@ -175,6 +179,43 @@
         };
         input.click();
     }
+
+    function findGitHubSkill(source: GitHubAssetSource) {
+        return allSkills.find(skill => sameGitHubFile(source, skill.githubSource));
+    }
+
+    function saveGitHubSkill(asset: GitHubAsset) {
+        clearMessages();
+        const existing = findGitHubSkill(asset.source);
+        if (existing) {
+            skillRegistry.update(existing.id, {
+                instructions: asset.content,
+                githubSource: asset.source,
+            });
+            notice = `已更新技能「${existing.name}」。`;
+        } else {
+            skillRegistry.register({
+                id: crypto.randomUUID(),
+                name: asset.title,
+                description: asset.description,
+                oneLiner: "",
+                type: "analysis",
+                io: { input: "", output: "" },
+                trigger: {},
+                steps: [],
+                outputTemplate: "",
+                instructions: asset.content,
+                exceptions: [],
+                visual: { color: "#3B82F6", icon: "🔍" },
+                compatibleAgents: [],
+                version: "",
+                tags: [],
+                isBuiltIn: false,
+                githubSource: asset.source,
+            });
+            notice = `已收录技能「${asset.title}」。`;
+        }
+    }
 </script>
 
 <svelte:head>
@@ -207,6 +248,14 @@
             >
                 <Upload class="h-3.5 w-3.5" />
                 导入
+            </button>
+            <button
+                type="button"
+                onclick={() => (githubImport = {})}
+                class="inline-flex items-center gap-1.5 rounded-lg border border-slate-200/80 bg-white px-3 py-2 text-xs font-medium text-slate-700 transition hover:bg-slate-50 dark:border-slate-800 dark:bg-slate-900 dark:text-slate-300 dark:hover:bg-slate-800"
+            >
+                <Github class="h-3.5 w-3.5" />
+                从 GitHub 导入
             </button>
             <button
                 onclick={exportSkills}
@@ -319,6 +368,14 @@
                         <!-- One-liner & Description -->
                         <p class="mt-3 text-xs font-semibold text-slate-800 dark:text-slate-200 leading-snug">{skill.oneLiner}</p>
                         <p class="mt-1 line-clamp-2 text-xs text-slate-500 dark:text-slate-400 leading-relaxed">{skill.description}</p>
+                        {#if skill.githubSource}
+                            {@const source = skill.githubSource}
+                            <div class="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-indigo-600 dark:text-indigo-300">
+                                <a href={githubFileUrl(source, source.commitSha)} target="_blank" rel="noopener noreferrer" class="underline">SKILL.md · {source.commitSha.slice(0, 12)}</a>
+                                <a href={githubFolderUrl(source)} target="_blank" rel="noopener noreferrer" class="underline">配套文件</a>
+                                <button type="button" onclick={() => (githubImport = { source })} class="underline">检查 GitHub 更新</button>
+                            </div>
+                        {/if}
 
                         <!-- Structured Clean Metadata: inline & uncluttered -->
                         <div class="mt-3.5 space-y-1.5 border-t border-slate-200/60 dark:border-slate-800/60 pt-2.5 text-xs">
@@ -404,6 +461,19 @@
         </div>
     </section>
 </div>
+
+{#if githubImport}
+    <GitHubAssetImport
+        kind="skill"
+        initialSource={githubImport.source}
+        findExisting={(source) => {
+            const skill = findGitHubSkill(source);
+            return skill?.githubSource && { content: skill.instructions ?? "", source: skill.githubSource };
+        }}
+        onSave={saveGitHubSkill}
+        onClose={() => (githubImport = undefined)}
+    />
+{/if}
 
 {#if isEditorOpen}
     <SkillEditor

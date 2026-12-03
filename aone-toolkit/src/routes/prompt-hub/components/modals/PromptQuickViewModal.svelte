@@ -24,6 +24,7 @@
     import { marked } from "marked";
     import RichMessageContent from "../../../multi-agent/components/RichMessageContent.svelte";
     import { CodeBlock } from "$lib/components/ui";
+    import { githubFileUrl, type GitHubAssetSource } from "$lib/services/githubAssets";
 
     let {
         isOpen = false,
@@ -33,6 +34,7 @@
         onRun,
         onDuplicate,
         onArchive,
+        onCheckGitHub,
     } = $props<{
         isOpen: boolean;
         prompt: Prompt | null;
@@ -41,6 +43,7 @@
         onRun?: (id: string, initialValues?: Record<string, string>) => void;
         onDuplicate?: (id: string) => void;
         onArchive?: (id: string) => void;
+        onCheckGitHub?: (source: GitHubAssetSource) => void;
     }>();
 
     let values = $state<Record<string, string>>({});
@@ -256,6 +259,16 @@
                             {/if}
                         </div>
                     </div>
+
+                    {#if prompt.githubSource}
+                        {@const source = prompt.githubSource}
+                        <div class="space-y-2 text-xs">
+                            <a href={githubFileUrl(source, source.commitSha)} target="_blank" rel="noopener noreferrer" class="block break-all text-indigo-600 underline dark:text-indigo-300">
+                                {source.owner}/{source.repo} · {source.commitSha.slice(0, 12)}
+                            </a>
+                            <button type="button" onclick={() => onCheckGitHub?.(source)} class="text-indigo-600 underline dark:text-indigo-300">检查 GitHub 更新</button>
+                        </div>
+                    {/if}
 
                     <!-- Tags -->
                     {#if prompt.tags.length > 0}

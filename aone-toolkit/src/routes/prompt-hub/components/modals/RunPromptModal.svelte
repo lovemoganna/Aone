@@ -25,6 +25,7 @@
     import { fade, scale } from "svelte/transition";
     import { CodeBlock } from "$lib/components/ui";
     import { marked } from "marked";
+    import DOMPurify from "dompurify";
     import type { Prompt, TestCase, VariableDef } from "../../lib/types";
     import { promptStore } from "../../lib/store.svelte";
     import { settingsStore } from "$lib/stores/settingsStore.svelte";
@@ -76,18 +77,18 @@
 
     let renderedPromptHtml = $derived.by(() => {
         try {
-            return marked.parse(compiledPrompt) as string;
+            return DOMPurify.sanitize(marked.parse(compiledPrompt, { async: false }));
         } catch {
-            return compiledPrompt;
+            return "";
         }
     });
 
     let renderedAIOutputHtml = $derived.by(() => {
         if (!aiOutput) return "";
         try {
-            return marked.parse(aiOutput) as string;
+            return DOMPurify.sanitize(marked.parse(aiOutput, { async: false }));
         } catch {
-            return aiOutput;
+            return "";
         }
     });
 

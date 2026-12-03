@@ -12,6 +12,7 @@ import type {
 import { agentRegistry } from './registry';
 import { settingsStore } from '$lib/stores/settingsStore.svelte';
 import { AIBridge } from '$lib/services/AIBridge';
+import { skillRegistry } from '$lib/skills';
 
 class AgentExecutor implements IAgentExecutor {
     private activeExecutions: Map<string, AbortController> = new Map();
@@ -155,6 +156,9 @@ ${agent.dialogueStyle}
 ${agent.forbidden.map(f => `- ${f}`).join('\n')}
 `;
         }
+
+        const skillInstructions = skillRegistry.equippedInstructions(agent.defaultSkills || []);
+        if (skillInstructions) prompt += `已装备技能的指令：\n${skillInstructions}\n\n`;
 
         // 添加历史上下文
         if (context.history.length > 0) {

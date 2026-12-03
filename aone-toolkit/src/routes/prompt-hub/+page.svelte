@@ -1,5 +1,7 @@
 <script lang="ts">
     import { onMount } from "svelte";
+    import GitHubAssetImport from "$lib/components/GitHubAssetImport.svelte";
+    import { sameGitHubFile, type GitHubAsset, type GitHubAssetSource } from "$lib/services/githubAssets";
     import { promptStore } from "./lib/store.svelte";
     import { dataBridge } from "$lib/stores/dataBridge";
     import Sidebar from "./components/Sidebar.svelte";
@@ -11,6 +13,7 @@
     } from "./lib/types";
     import {
         Plus,
+        Github,
         Download,
         Upload,
         LayoutGrid,
@@ -40,6 +43,7 @@
     let RunPromptModal = $state<any>(null);
     let BatchCollectionModal = $state<any>(null);
     let isSettingsOpen = $state(false);
+    let githubImport = $state<{ source?: GitHubAssetSource }>();
     let modalLoadError = $state("");
     let loadingModal = $state("");
 
@@ -462,7 +466,38 @@
         );
     }
 
+    function findGitHubPrompt(source: GitHubAssetSource) {
+        return promptStore.prompts.find(prompt => sameGitHubFile(source, prompt.githubSource));
+    }
+
+    function saveGitHubPrompt(asset: GitHubAsset) {
+        const existing = findGitHubPrompt(asset.source);
+        if (existing) {
+            promptStore.updatePrompt(existing.id, {
+                content: asset.content,
+                githubSource: asset.source,
+            }, true, `同步 GitHub ${asset.source.commitSha.slice(0, 12)}`);
+            updateStatus(`已更新「${existing.title}」。`, "success");
+        } else {
+            const now = Date.now();
+            promptStore.addPrompt({
+                id: crypto.randomUUID(),
+                title: asset.title,
+                content: asset.content,
+                description: asset.description,
+                githubSource: asset.source,
+                tags: [],
+                favorite: false,
+                createdAt: now,
+                updatedAt: now,
+                usageCount: 0,
+            });
+            updateStatus(`已收录「${asset.title}」。`, "success");
+        }
+    }
+
     function handleKeydown(e: KeyboardEvent) {
+        if (githubImport) return;
         if (e.key === "Escape") {
             if (isEditorOpen) { closeEditor(); return; }
             if (isQuickViewOpen) { isQuickViewOpen = false; return; }
@@ -548,6 +583,15 @@
                 >
                     <Plus size={14} />
                     新建 Prompt
+                </button>
+
+                <button
+                    type="button"
+                    onclick={() => (githubImport = {})}
+                    class="px-3 py-1.5 bg-white hover:bg-slate-100 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 border border-slate-200 dark:border-slate-700 rounded-lg flex items-center gap-1.5 text-xs transition-colors font-medium"
+                >
+                    <Github size={13} />
+                    从 GitHub 导入
                 </button>
 
                 <button
@@ -814,6 +858,23 @@
             onRun={(id: string, initialValues?: Record<string, string>) => handleRun(id, initialValues)}
             onDuplicate={(id: string) => handleDuplicate(id)}
             onArchive={(id: string) => handleArchive(id)}
+            onCheckGitHub={(source: GitHubAssetSource) => {
+                isQuickViewOpen = false;
+                githubImport = { source };
+            }}
+        />
+    {/if}
+
+    {#if githubImport}
+        <GitHubAssetImport
+            kind="prompt"
+            initialSource={githubImport.source}
+            findExisting={(source) => {
+                const prompt = findGitHubPrompt(source);
+                return prompt?.githubSource && { content: prompt.content, source: prompt.githubSource };
+            }}
+            onSave={saveGitHubPrompt}
+            onClose={() => (githubImport = undefined)}
         />
     {/if}
 

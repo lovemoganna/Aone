@@ -1521,6 +1521,7 @@ class AgentStore {
                     const sk = skillRegistry.getById(sid);
                     return sk ? `- ${sk.name}: ${sk.description}` : `- ${sid}`;
                 }).join('\n');
+                const skillInstructions = skillRegistry.equippedInstructions(agent.skillIds || []);
 
                 const restraintRule = settingsStore.activeRestraintRule;
                 const prompt = `${restraintRule ? `${restraintRule}\n\n==================================================\n` : ''}你是【${agent.name}】（${agent.role}）。
@@ -1529,6 +1530,7 @@ ${agent.coreBelief ? `核心信念：${agent.coreBelief}` : ''}
 ${agent.dialogueStyle ? `对话风格：${agent.dialogueStyle}` : ''}
 ${agent.forbidden && agent.forbidden.length > 0 ? `禁止事项：${agent.forbidden.join('、')}` : ''}
 ${skillsList ? `\n你装备了以下专业认知技能：\n${skillsList}` : ''}
+${skillInstructions ? `\n已装备技能的指令：\n${skillInstructions}` : ''}
 
 【上下文对话历史】：
 ${recentMessages}

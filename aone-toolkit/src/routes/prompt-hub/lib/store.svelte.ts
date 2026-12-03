@@ -253,6 +253,7 @@ class PromptStore {
                     timestamp: Date.now(),
                     title: original.title,
                     description: original.description,
+                    githubSource: original.githubSource,
                     changeNote: changeNote || '手动保存',
                 });
             }
@@ -287,6 +288,7 @@ class PromptStore {
         if (original) {
             const duplicate: Prompt = {
                 ...original,
+                githubSource: undefined,
                 id: crypto.randomUUID(),
                 title: `${original.title}（副本）`,
                 status: 'draft',
@@ -373,7 +375,11 @@ class PromptStore {
     restoreVersion(versionId: string, changeNote?: string) {
         const v = this.versions.find(v => v.versionId === versionId);
         if (v) {
-            this.updatePrompt(v.promptId, { content: v.content, title: v.title }, true, changeNote || `回滚至 ${v.versionNumber || '历史版本'}`);
+            this.updatePrompt(v.promptId, {
+                content: v.content,
+                title: v.title,
+                ...(v.githubSource ? { githubSource: v.githubSource } : {}),
+            }, true, changeNote || `回滚至 ${v.versionNumber || '历史版本'}`);
         }
     }
 

@@ -1,3 +1,5 @@
+import type { GitHubAssetSource } from '$lib/services/githubAssets';
+
 export interface Tag {
     id: string;
     name: string;
@@ -57,6 +59,7 @@ export interface PromptVersion {
     title: string;
     description?: string;
     changeNote?: string; // 修改说明
+    githubSource?: GitHubAssetSource;
 }
 
 /**
@@ -94,6 +97,7 @@ export interface Prompt {
     title: string;
     content: string;
     description: string;
+    githubSource?: GitHubAssetSource;
 
     // 分类信息
     tags: string[];           // Tag IDs
