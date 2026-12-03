@@ -1,10 +1,12 @@
 import { type Prompt, type Tag, type Collection, type PromptVersion, type TestCase } from './types';
+import { defaultPrompts } from './default-prompts';
 
 class PromptStore {
     prompts = $state<Prompt[]>([]);
     tags = $state<Tag[]>([]);
     collections = $state<Collection[]>([]);
     versions = $state<PromptVersion[]>([]);
+    private installedDefaultPromptIds: string[] = [];
 
     searchTerm = $state('');
     activeFilter = $state<'all' | 'favorites' | 'untagged' | 'archived'>('all');
@@ -75,10 +77,14 @@ class PromptStore {
         });
     }
 
-    constructor() { }
+    constructor() {
+        // 自动从 localStorage 加载数据，避免上层调用遗漏
+        this.load();
+    }
 
     load() {
         if (typeof localStorage === 'undefined') return;
+        let needsSave = false;
         try {
             const data = localStorage.getItem('prompthub_data');
             if (data) {
@@ -87,13 +93,28 @@ class PromptStore {
                 this.tags = parsed.tags || [];
                 this.collections = parsed.collections || [];
                 this.versions = parsed.versions || [];
+                this.installedDefaultPromptIds = Array.isArray(parsed.installedDefaultPromptIds)
+                    ? parsed.installedDefaultPromptIds : [];
             } else {
                 this.initSampleData();
+                needsSave = true;
             }
         } catch (e) {
             console.error("Failed to load data", e);
             this.initSampleData();
+            needsSave = true;
         }
+
+        for (const prompt of defaultPrompts) {
+            if (this.installedDefaultPromptIds.includes(prompt.id)) continue;
+            if (!this.prompts.some(existing => existing.id === prompt.id)) {
+                const now = Date.now();
+                this.prompts.unshift({ ...prompt, createdAt: now, updatedAt: now });
+            }
+            this.installedDefaultPromptIds.push(prompt.id);
+            needsSave = true;
+        }
+        if (needsSave) this.save();
     }
 
     save() {
@@ -103,7 +124,8 @@ class PromptStore {
                 prompts: this.prompts,
                 tags: this.tags,
                 collections: this.collections,
-                versions: this.versions
+                versions: this.versions,
+                installedDefaultPromptIds: this.installedDefaultPromptIds,
             }));
         } catch (e) {
             console.error("Failed to save data", e);
@@ -197,7 +219,7 @@ class PromptStore {
             }
         ];
         this.versions = [];
-        this.save();
+        this.installedDefaultPromptIds = [];
     }
 
     // ——— 版本号生成 ———
