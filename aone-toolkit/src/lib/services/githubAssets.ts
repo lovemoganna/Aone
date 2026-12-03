@@ -1,5 +1,5 @@
 import { JSON_SCHEMA, load } from 'js-yaml';
-import { Lexer, type Tokens } from 'marked';
+import { Lexer, type Token, type Tokens } from 'marked';
 
 export type GitHubAssetKind = 'prompt' | 'skill';
 
@@ -13,6 +13,9 @@ type GitHubFile = {
 export type GitHubAssetSource = GitHubFile & {
     commitSha: string;
     blobSha: string;
+    title?: string;
+    category?: string;
+    metadataParsed?: true;
 };
 
 export type GitHubAsset = {
@@ -20,7 +23,11 @@ export type GitHubAsset = {
     content: string;
     title: string;
     description: string;
+    tags: string[];
+    hasMetadata: boolean;
 };
+
+export type ExistingGitHubAsset = Pick<GitHubAsset, 'title' | 'description' | 'content' | 'source'>;
 
 const github = 'https://github.com';
 const api = 'https://api.github.com';
@@ -95,22 +102,92 @@ async function getJson(url: string, signal: AbortSignal, fresh = false): Promise
     return response.json();
 }
 
-function getMetadata(content: string, path: string, kind: GitHubAssetKind) {
-    const filename = path.split('/').pop()!;
-    if (kind === 'prompt') {
-        const heading = /\.org$/i.test(filename)
-            ? content.match(/^#\+title:[^\S\r\n]*(.+)$/im)?.[1]
-            : Lexer.lex(content).find((token): token is Tokens.Heading =>
-                token.type === 'heading' && token.depth === 1)?.text;
-        const title = heading?.trim() || filename.replace(/\.(md|org)$/i, '');
-        return { title, description: '' };
+function splitMetadata(raw: string, isOrg: boolean) {
+    const metadata: Record<string, unknown> = {};
+    if (isOrg) {
+        const preamble = raw.match(/^\uFEFF?(?:(?:[ \t]*|[ \t]*#(?:[ +].*)?)(?:\r?\n|$))+/)?.[0] ?? '';
+        const remaining = preamble.replace(/^\uFEFF/, '').replace(/^[ \t]*#\+(title|description|category|filetags):[ \t]*(.*)(?:\r?\n|$)/gim,
+            (_, key: string, value: string) => {
+                metadata[key.toLowerCase()] = value;
+                return '';
+            });
+        return { metadata, content: Object.keys(metadata).length ? (remaining + raw.slice(preamble.length)).replace(/^(?:[ \t]*\r?\n)+/, '') : raw };
     }
-    const frontmatter = content.match(/^\uFEFF?---[ \t]*\r?\n([\s\S]*?)\r?\n---[ \t]*(?:\r?\n|$)/)?.[1];
-    const fields = frontmatter ? load(frontmatter, { schema: JSON_SCHEMA }) : null;
-    const metadata = fields && typeof fields === 'object' ? fields as Record<string, unknown> : {};
-    const name = typeof metadata.name === 'string' ? metadata.name.trim() : '';
-    const description = typeof metadata.description === 'string' ? metadata.description.trim() : '';
-    return { title: name || path.split('/').at(-2) || 'SKILL', description };
+
+    const block = raw.match(/^\uFEFF?---[ \t]*\r?\n([\s\S]*?)\r?\n(?:---|\.\.\.)[ \t]*(?:\r?\n|$)/);
+    if (block) {
+        try {
+            const fields = load(block[1], { schema: JSON_SCHEMA });
+            if (fields && typeof fields === 'object' && !Array.isArray(fields)) {
+                return {
+                    metadata: fields as Record<string, unknown>,
+                    content: raw.slice(block[0].length).replace(/^(?:[ \t]*\r?\n)+/, ''),
+                };
+            }
+        } catch {
+            // Keep malformed front matter in the original text.
+        }
+    }
+    return { metadata, content: raw };
+}
+
+function textField(value: unknown) {
+    return typeof value === 'string' ? value.trim() : '';
+}
+
+function tagNames(value: unknown) {
+    const items = Array.isArray(value) ? value : typeof value === 'string'
+        ? (value.trim().startsWith(':') ? value.split(':') : value.split(/[,，;；]/)) : [];
+    const names = new Map<string, string>();
+    for (const item of items) {
+        const name = textField(item);
+        if (name && !names.has(name.toLowerCase())) names.set(name.toLowerCase(), name);
+    }
+    return [...names.values()];
+}
+
+function markdownTitle(tokens: Token[]) {
+    return tokens.find((token): token is Tokens.Heading =>
+        token.type === 'heading' && token.depth === 1)?.text.trim() ?? '';
+}
+
+function parseDocument(raw: string, path: string, kind: GitHubAssetKind) {
+    const filename = path.split('/').at(-1) ?? '';
+    const isOrg = /\.org$/i.test(filename);
+    const { metadata, content } = splitMetadata(raw, isOrg);
+    const tokens = isOrg ? [] : Lexer.lex(content);
+    const heading = markdownTitle(tokens);
+    const purposeIndex = tokens.findIndex(token => token.type === 'heading' && /^(用途|简介|摘要|purpose|overview)$/i.test(token.text.trim()));
+    const firstPurpose = tokens.slice(purposeIndex + 1).find(token => token.type !== 'space');
+    const purpose = purposeIndex !== -1 && firstPurpose?.type === 'paragraph' ? firstPurpose.text.trim() : '';
+    const description = textField(metadata.description) || (kind === 'prompt' ? purpose : '');
+    const category = textField(metadata.category);
+    const tags = tagNames(metadata.tags ?? metadata.filetags);
+    const declaredTitle = kind === 'skill'
+        ? textField(metadata.name) || textField(metadata.title)
+        : textField(metadata.title) || textField(metadata.name);
+    const fallback = kind === 'skill' ? path.split('/').at(-2) || 'SKILL' : filename.replace(/\.(md|org)$/i, '');
+    const sectionTitle = /^(用途|简介|摘要|正文|prompt|purpose|overview)$/i.test(heading);
+    const title = declaredTitle || (sectionTitle ? '' : heading) || fallback;
+    return { content, title, description, category, tags, hasMetadata: content !== raw || !!description || !!category || tags.length > 0 };
+}
+
+export function prepareGitHubAsset(asset: GitHubAsset, existing: ExistingGitHubAsset | undefined, kind: GitHubAssetKind) {
+    if (!existing) return asset;
+    const isOrg = /\.org$/i.test(asset.source.path);
+    const local = splitMetadata(existing.content, isOrg);
+    const previousFileTitle = existing.source.title ?? (kind === 'prompt'
+        ? ((isOrg ? textField(local.metadata.title) : markdownTitle(Lexer.lex(existing.content))) ||
+            asset.source.path.split('/').at(-1)?.replace(/\.(md|org)$/i, ''))
+        : textField(local.metadata.name) || asset.source.path.split('/').at(-2) || 'SKILL');
+    return {
+        ...asset,
+        title: existing.title === previousFileTitle ? asset.title : existing.title,
+        description: existing.description || asset.description,
+        content: existing.source.blobSha === asset.source.blobSha
+            ? local.content
+            : asset.content,
+    };
 }
 
 export async function loadGitHubAsset(link: string, kind: GitHubAssetKind, signal: AbortSignal): Promise<GitHubAsset> {
@@ -139,11 +216,14 @@ export async function loadGitHubAsset(link: string, kind: GitHubAssetKind, signa
         }
         const bytes = Uint8Array.from(atob(file.content), char => char.charCodeAt(0));
         const content = new TextDecoder('utf-8', { fatal: true, ignoreBOM: true }).decode(bytes);
-        if (!content.trim()) throw new Error('文件正文为空。');
+        const parsed = parseDocument(content, path, kind);
+        if (!parsed.content.trim()) throw new Error('文件正文为空。');
         return {
-            source: { owner, repo, ref, path, commitSha, blobSha: file.sha },
-            content,
-            ...getMetadata(content, path, kind),
+            ...parsed,
+            source: {
+                owner, repo, ref, path, commitSha, blobSha: file.sha,
+                title: parsed.title, category: parsed.category || undefined, metadataParsed: true,
+            },
         };
     }
     throw new Error('未找到公开文件，请检查仓库、分支和文件路径。');

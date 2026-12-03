@@ -5,12 +5,12 @@
         githubFileUrl,
         githubFolderUrl,
         loadGitHubAsset,
+        prepareGitHubAsset,
+        type ExistingGitHubAsset,
         type GitHubAsset,
         type GitHubAssetKind,
         type GitHubAssetSource,
     } from '$lib/services/githubAssets';
-
-    type ExistingAsset = { content: string; source: GitHubAssetSource };
 
     let {
         kind,
@@ -21,7 +21,7 @@
     }: {
         kind: GitHubAssetKind;
         initialSource?: GitHubAssetSource;
-        findExisting: (source: GitHubAssetSource) => ExistingAsset | undefined;
+        findExisting: (source: GitHubAssetSource) => ExistingGitHubAsset | undefined;
         onSave: (asset: GitHubAsset) => void;
         onClose: () => void;
     } = $props();
@@ -34,9 +34,11 @@
     let request: AbortController | undefined;
 
     let existing = $derived(asset && findExisting(asset.source));
-    let unchanged = $derived(!!existing && existing.source.blobSha === asset?.source.blobSha);
-    let changes = $derived(asset && existing && !unchanged
-        ? diffLines(existing.content, asset.content, { maxEditLength: 2000 })
+    let prepared = $derived(asset && prepareGitHubAsset(asset, existing, kind));
+    let repairMetadata = $derived(!!asset?.hasMetadata && !!existing && !existing.source.metadataParsed);
+    let unchanged = $derived(!!existing && existing.source.blobSha === asset?.source.blobSha && !repairMetadata);
+    let changes = $derived(prepared && existing && !unchanged && existing.content !== prepared.content
+        ? diffLines(existing.content, prepared.content, { maxEditLength: 2000 })
         : undefined);
 
     onMount(() => {
@@ -76,9 +78,9 @@
     }
 
     function save() {
-        if (!asset || unchanged) return;
+        if (!prepared || unchanged) return;
         try {
-            onSave(asset);
+            onSave(prepared);
             onClose();
         } catch (cause) {
             error = cause instanceof Error ? cause.message : '保存失败。';
@@ -126,16 +128,28 @@
             <p role="alert" class="text-sm text-red-700 dark:text-red-300">{error}</p>
         {/if}
 
-        {#if asset}
+        {#if prepared}
+            {@const source = prepared.source}
             <section aria-label="GitHub 内容预览" class="space-y-2">
-                <h3 class="break-words font-semibold">{asset.title}</h3>
+                <h3 class="break-words font-semibold">{prepared.title}</h3>
+                {#if prepared.description}
+                    <p class="break-words text-sm text-slate-600 dark:text-slate-300">{prepared.description}</p>
+                {/if}
+                {#if source.category || prepared.tags.length}
+                    <div class="flex flex-wrap gap-2 text-xs">
+                        {#if source.category}<span class="rounded bg-indigo-50 px-2 py-1 dark:bg-indigo-950">分类 · {source.category}</span>{/if}
+                        {#each prepared.tags as tag}
+                            <span class="rounded bg-slate-100 px-2 py-1 dark:bg-slate-800">#{tag}</span>
+                        {/each}
+                    </div>
+                {/if}
                 <div class="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-slate-600 dark:text-slate-300">
-                    <a href={githubFileUrl(asset.source, asset.source.commitSha)} target="_blank" rel="noopener noreferrer" class="break-all underline">
-                        {asset.source.owner}/{asset.source.repo} · {asset.source.ref} · {asset.source.path}
+                    <a href={githubFileUrl(source, source.commitSha)} target="_blank" rel="noopener noreferrer" class="break-all underline">
+                        {source.owner}/{source.repo} · {source.ref} · {source.path}
                     </a>
-                    <span class="font-mono" title={asset.source.commitSha}>{asset.source.commitSha.slice(0, 12)}</span>
+                    <span class="font-mono" title={source.commitSha}>{source.commitSha.slice(0, 12)}</span>
                     {#if kind === 'skill'}
-                        <a href={githubFolderUrl(asset.source)} target="_blank" rel="noopener noreferrer" class="underline">查看同版本的配套文件</a>
+                        <a href={githubFolderUrl(source)} target="_blank" rel="noopener noreferrer" class="underline">查看同版本的配套文件</a>
                     {/if}
                 </div>
                 {#if unchanged}
@@ -143,7 +157,9 @@
                 {:else}
                     {#if existing}
                         <p class="text-sm text-slate-600 dark:text-slate-300">
-                            {changes ? '以下差异以当前本地正文为基准。确认后将使用 GitHub 正文。' : '确认后将使用下方的 GitHub 正文。'}
+                            {repairMetadata && existing.source.blobSha === source.blobSha
+                                ? '已识别此条目的文件头信息，确认后即可整理。'
+                                : changes ? '以下差异以当前本地正文为基准。确认后将使用 GitHub 正文。' : '确认后将使用下方的 GitHub 正文。'}
                         </p>
                     {/if}
                     <!-- svelte-ignore a11y_no_noninteractive_tabindex (Keyboard users need to scroll the preview.) -->
@@ -153,7 +169,7 @@
                         class:dark:bg-emerald-950={change.added}
                         class:dark:bg-red-950={change.removed}
                         class:line-through={change.removed}
-                    >{change.value}</span>{/each}{:else}{asset.content}{/if}</pre>
+                    >{change.value}</span>{/each}{:else}{prepared.content}{/if}</pre>
                 {/if}
             </section>
         {/if}

@@ -267,6 +267,7 @@
                                 {source.owner}/{source.repo} · {source.commitSha.slice(0, 12)}
                             </a>
                             <button type="button" onclick={() => onCheckGitHub?.(source)} class="text-indigo-600 underline dark:text-indigo-300">检查 GitHub 更新</button>
+                            {#if source.category}<p class="break-words text-slate-600 dark:text-slate-300">分类 · {source.category}</p>{/if}
                         </div>
                     {/if}
 

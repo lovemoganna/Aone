@@ -31,6 +31,7 @@ class PromptStore {
                     p.content.toLowerCase().includes(term) ||
                     p.description?.toLowerCase().includes(term) ||
                     p.scene?.toLowerCase().includes(term) ||
+                    p.githubSource?.category?.toLowerCase().includes(term) ||
                     p.taskType?.toLowerCase().includes(term) ||
                     p.tags.some(t => {
                         const tag = this.tags.find(tg => tg.id === t);

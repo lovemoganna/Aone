@@ -472,12 +472,21 @@
 
     function saveGitHubPrompt(asset: GitHubAsset) {
         const existing = findGitHubPrompt(asset.source);
+        const tagIds = asset.tags.flatMap(name => {
+            const tag = promptStore.tags.find(tag =>
+                tag.name.toLowerCase() === name.toLowerCase() || tag.id === name.toLowerCase().replace(/\s+/g, "-")
+            ) ?? promptStore.addTag(name, null);
+            return tag ? [tag.id] : [];
+        });
         if (existing) {
             promptStore.updatePrompt(existing.id, {
+                title: asset.title,
+                description: asset.description,
                 content: asset.content,
                 githubSource: asset.source,
+                tags: [...new Set([...existing.tags, ...tagIds])],
             }, true, `同步 GitHub ${asset.source.commitSha.slice(0, 12)}`);
-            updateStatus(`已更新「${existing.title}」。`, "success");
+            updateStatus(`已更新「${asset.title}」。`, "success");
         } else {
             const now = Date.now();
             promptStore.addPrompt({
@@ -486,7 +495,7 @@
                 content: asset.content,
                 description: asset.description,
                 githubSource: asset.source,
-                tags: [],
+                tags: [...new Set(tagIds)],
                 favorite: false,
                 createdAt: now,
                 updatedAt: now,
@@ -871,7 +880,7 @@
             initialSource={githubImport.source}
             findExisting={(source) => {
                 const prompt = findGitHubPrompt(source);
-                return prompt?.githubSource && { content: prompt.content, source: prompt.githubSource };
+                return prompt?.githubSource && { ...prompt, source: prompt.githubSource };
             }}
             onSave={saveGitHubPrompt}
             onClose={() => (githubImport = undefined)}

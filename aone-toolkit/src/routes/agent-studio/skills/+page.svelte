@@ -75,6 +75,7 @@
             return [
                 skill.name,
                 skill.oneLiner,
+                skill.githubSource?.category,
                 skill.description,
                 skill.type,
                 skill.io?.input,
@@ -188,11 +189,15 @@
         clearMessages();
         const existing = findGitHubSkill(asset.source);
         if (existing) {
+            const existingTags = new Set(existing.tags.map(tag => tag.toLowerCase()));
             skillRegistry.update(existing.id, {
+                name: asset.title,
+                description: asset.description,
                 instructions: asset.content,
                 githubSource: asset.source,
+                tags: [...existing.tags, ...asset.tags.filter(tag => !existingTags.has(tag.toLowerCase()))],
             });
-            notice = `已更新技能「${existing.name}」。`;
+            notice = `已更新技能「${asset.title}」。`;
         } else {
             skillRegistry.register({
                 id: crypto.randomUUID(),
@@ -209,7 +214,7 @@
                 visual: { color: "#3B82F6", icon: "🔍" },
                 compatibleAgents: [],
                 version: "",
-                tags: [],
+                tags: asset.tags,
                 isBuiltIn: false,
                 githubSource: asset.source,
             });
@@ -337,6 +342,7 @@
         <div class="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
             {#each filteredSkills as skill (skill.id)}
                 {@const typeConfig = skillTypeConfig[skill.type] || skillTypeConfig.analysis}
+                {@const skillTags = [...new Set([...(skill.tags || []), ...(skill.trigger?.keywords || [])])]}
                 <article
                     class="flex flex-col justify-between rounded-xl border border-slate-200/80 bg-slate-50/40 p-4 transition-all hover:border-slate-300 hover:bg-slate-50/80 dark:border-slate-800 dark:bg-slate-950/30 dark:hover:border-slate-700"
                     in:slide={{ duration: 160 }}
@@ -389,9 +395,9 @@
                             </div>
                         </div>
 
-                        {#if (skill.trigger?.keywords || skill.tags || []).length > 0}
+                        {#if skillTags.length > 0}
                             <div class="mt-2.5 flex flex-wrap gap-1">
-                                {#each (skill.trigger?.keywords || skill.tags || []).slice(0, 4) as tag}
+                                {#each skillTags.slice(0, 4) as tag}
                                     <span class="rounded bg-slate-100 px-1.5 py-0.5 text-[10px] font-medium text-slate-600 dark:bg-slate-800 dark:text-slate-300">
                                         #{tag}
                                     </span>
@@ -468,7 +474,9 @@
         initialSource={githubImport.source}
         findExisting={(source) => {
             const skill = findGitHubSkill(source);
-            return skill?.githubSource && { content: skill.instructions ?? "", source: skill.githubSource };
+            return skill?.githubSource && {
+                title: skill.name, description: skill.description, content: skill.instructions ?? "", source: skill.githubSource,
+            };
         }}
         onSave={saveGitHubSkill}
         onClose={() => (githubImport = undefined)}
